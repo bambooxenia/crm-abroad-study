@@ -8,8 +8,11 @@ including clients, contracts, appointments, and automated reminders.
 - **Admin Panel (B-end):** study-abroad consultants and managers handling contracts, services, and appointments
 - **Client App (C-end):** students who view contracts, schedules, and receive reminders
 
-The system supports both **B2B operational workflows** and **B2C user access**
-within a single backend architecture.
+This repository focuses on the backend services supporting both user groups.
+
+> Note:
+> This repository contains the backend implementation only.
+> Frontend clients are described at the system level and are not included here.
 
 ### Tech Stack
 - Backend: Java, Spring Boot, MyBatis-Plus
