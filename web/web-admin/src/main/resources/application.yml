@@ -1,0 +1,48 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: web-admin
+
+  datasource:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:mysql://192.168.116.101:3306/study_immigration_crm?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2b8
+    username: root
+    password: Eating@19880828
+    hikari:
+      connection-test-query: SELECT 1 # ????? SQL
+      connection-timeout: 60000 # ??????????? 30 ?
+      idle-timeout: 500000 # ????????????????? 600000?10 ???
+      max-lifetime: 540000 # ?????????????0 ???????? 1800000?30 ???
+      maximum-pool-size: 12 # ??????????? 10
+      minimum-idle: 10 # ???????
+      pool-name: CRMHikariPool # ?????
+  jackson:
+    time-zone: GMT+8
+  data:
+    redis:
+      host: 192.168.116.101
+      port: 6379
+      database: 0
+
+# ?? SQL ????
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      update-strategy: not_null
+  mapper-locations: classpath*:mapper/**/*.xml
+
+minio:
+  endpoint: http://192.168.116.101:9000
+  access-key: minioadmin
+  secret-key: minioadmin
+  bucket-name: study-immigration-crm
+
+springdoc:
+  packages-to-scan: com.crm.web.admin.controller.system, com.crm.web.admin.controller.client
+  paths-to-match: /admin/system/**, /admin/client/**
+  default-flat-param-object: true
+

@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crm.web.admin.mapper.ClientInfoMapper">
+    <update id="updateByIdWithLock">
+        UPDATE client_info
+        <set>
+            <if test="e.name != null">                 name = #{e.name},</if>
+            <if test="e.gender != null">               gender = #{e.gender},</if>
+            <if test="e.phone != null">                phone = #{e.phone},</if>
+            <if test="e.contactInfo != null">          contact_info = #{e.contactInfo},</if>
+            <if test="e.sourceChannel != null">        source_channel = #{e.sourceChannel},</if>
+            <if test="e.businessType != null">         business_type = #{e.businessType},</if>
+            <if test="e.progressStatus != null">       progress_status = #{e.progressStatus},</if>
+
+            <!-- STUDY -->
+            <if test="e.intendedMajor != null">        intended_major = #{e.intendedMajor},</if>
+            <if test="e.currentEducation != null">     current_education = #{e.currentEducation},</if>
+            <if test="e.japaneseLevel != null">        japanese_level = #{e.japaneseLevel},</if>
+
+            <!-- IMMIGRATION -->
+            <if test="e.investmentDirection != null">  investment_direction = #{e.investmentDirection},</if>
+            <if test="e.familyStatus != null">         family_status = #{e.familyStatus},</if>
+
+            <!-- staffId（仅 ADMIN 可改；现在先不限制，接入权限后在 Service 层加判断） -->
+            <if test="e.staffId != null">              staff_id = #{e.staffId},</if>
+
+            <!-- 不要手动设 update_time，交给表的 ON UPDATE CURRENT_TIMESTAMP -->
+        </set>
+        WHERE id = #{e.id}
+        AND is_deleted = 0
+        AND update_time = #{oldUpdateTime}
+    </update>
+
+    <select id="selectPageVo" resultType="com.crm.web.admin.vo.client.ClientListVo">
+        SELECT
+        id,
+        name,
+        gender,
+        phone,
+        source_channel   AS sourceChannel,
+        business_type    AS businessType,
+        progress_status  AS progressStatus,
+        staff_id         AS staffId,
+        is_deleted       AS isDeleted,
+        create_time      AS createTime,
+        update_time      AS updateTime
+        FROM client_info
+        <where>
+            <!-- 姓名模糊 -->
+            <if test="name != null and name != ''">
+                AND name LIKE CONCAT('%', #{name}, '%')
+            </if>
+
+            <!-- 手机号精确 -->
+            <if test="phone != null and phone != ''">
+                AND phone = #{phone}
+            </if>
+
+            <!-- 业务类型 -->
+            <if test="businessType != null and businessType != ''">
+                AND business_type = #{businessType}
+            </if>
+
+            <!-- 进度 -->
+            <if test="progressStatus != null and progressStatus != ''">
+                AND progress_status = #{progressStatus}
+            </if>
+
+            <!-- 来源渠道（自由文本，建议也用模糊） -->
+            <if test="sourceChannel != null and sourceChannel != ''">
+                AND source_channel LIKE CONCAT('%', #{sourceChannel}, '%')
+            </if>
+
+            <!-- 员工ID（传了才过滤；是否可传由 Controller/Service 控制） -->
+            <if test="staffId != null">
+                AND staff_id = #{staffId}
+            </if>
+
+            <!-- 创建时间范围 -->
+            <if test="createdFrom != null">
+                AND create_time <![CDATA[>=]]> #{createdFrom}
+            </if>
+            <if test="createdTo != null">
+                AND create_time <![CDATA[<=]]> #{createdTo}
+            </if>
+
+            <!-- 软删控制：除非 includeDeleted=true，否则只看未删 -->
+            <if test="!includeDeleted">
+                AND is_deleted = 0
+            </if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
+    <select id="selectDetailVoById" resultType="com.crm.web.admin.vo.client.ClientDetailVo">
+        SELECT
+            -- client_info 基础
+            c.id,
+            c.name,
+            c.gender,
+            c.phone,
+            c.contact_info     AS contactInfo,
+            c.source_channel   AS sourceChannel,
+            c.business_type    AS businessType,
+            c.progress_status  AS progressStatus,
+            c.staff_id         AS staffId,
+            c.intended_major   AS intendedMajor,
+            c.current_education AS currentEducation,
+            c.japanese_level    AS japaneseLevel,
+            c.investment_direction AS investmentDirection,
+            c.family_status     AS familyStatus,
+            c.is_deleted        AS isDeleted,
+            c.create_time       AS createTime,
+            c.update_time       AS updateTime,
+
+            -- 合同统计与最近合同
+            (SELECT COUNT(*) FROM contract_info ci WHERE ci.client_id = c.id)               AS contractCount,
+            lc.id               AS latestContractId,
+            lc.contract_number  AS latestContractNumber,
+            lc.title            AS latestContractTitle,
+            lc.sign_date        AS latestContractSignDate,
+            lc.start_date       AS latestContractStartDate,
+            lc.end_date         AS latestContractEndDate,
+            lc.amount           AS latestContractAmount,
+            lc.status           AS latestContractStatus,
+
+            -- 预约统计与最近预约（按时间倒序取一条）
+            (SELECT COUNT(*) FROM appointment_info ai WHERE ai.client_id = c.id) AS appointmentCount,
+            la.id               AS nextAppointmentId,
+            la.appointment_time AS nextAppointmentTime,
+            la.status           AS nextAppointmentStatus,
+            la.progress_status  AS nextAppointmentProgressStatus,
+            la.notes            AS nextAppointmentNotes,
+
+            -- 最近预约关联服务摘要
+            si.id               AS latestServiceId,
+            si.name             AS latestServiceName,
+            si.price            AS latestServicePrice,
+            sc.id               AS latestServiceCategoryId,
+            sc.name             AS latestServiceCategoryName,
+            sc.code             AS latestServiceCategoryCode
+
+        FROM client_info c
+
+                 -- 最近合同：通过子查询取 id，再连表拿各字段
+                 LEFT JOIN contract_info lc
+                           ON lc.id = (
+                               SELECT ci2.id
+                               FROM contract_info ci2
+                               WHERE ci2.client_id = c.id
+                               ORDER BY ci2.sign_date DESC, ci2.update_time DESC
+            LIMIT 1
+            )
+
+             -- 最近预约：按 appointment_time DESC 取一条
+            LEFT JOIN appointment_info la
+        ON la.id = (
+            SELECT ai2.id
+            FROM appointment_info ai2
+            WHERE ai2.client_id = c.id
+            ORDER BY ai2.appointment_time DESC
+            LIMIT 1
+            )
+
+            -- 最近预约关联服务
+            LEFT JOIN service_item si
+            ON si.id = la.service_id AND (si.is_deleted IS NULL OR si.is_deleted = 0)
+            LEFT JOIN service_category sc
+            ON sc.id = si.category_id AND (sc.is_deleted IS NULL OR sc.is_deleted = 0)
+
+        WHERE c.id = #{id}
+          AND c.is_deleted = 0
+            LIMIT 1
+    </select>
+
+</mapper>
